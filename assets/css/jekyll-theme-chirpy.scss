@@ -1,7 +1,6 @@
 ---
 ---
 
-// Keep Chirpy's entrypoint; customizations are local to this site.
 @use 'abstracts/variables' with (
   $theme: '{{ site.theme_mode }}',
   $font-family-base: ('JetBrains Mono', monospace),
@@ -17,6 +16,7 @@
   .bundle
 {%- endif -%}
 ';
+@use 'threat-globe';
 
 :root,
 html:root[data-bs-theme='dark'] {
@@ -289,7 +289,6 @@ main .dynamic-title {
 }
 main .dynamic-title::before { content: '/'; margin-right: 0.5em; color: #707070; }
 
-// Match the theme's dark-mode scope, including its syntax and table rules.
 html:root[data-bs-theme='dark'] {
   .highlight, .highlight .w { background-color: var(--highlight-bg-color); }
   .highlight [class] { color: #c8c8c8; background: transparent; }
@@ -422,7 +421,6 @@ html:root[data-bs-theme='dark'] #toc-popup .toc-link::before { background-color:
 #back-to-top:hover { transform: none; }
 footer { font-size: 0.68rem; line-height: 1.8; }
 
-// Keep framed controls consistent, including Chirpy's important button/tag rules.
 .btn-outline-primary {
   --bs-btn-hover-bg: #242424;
   --bs-btn-hover-border-color: var(--accent-color);
@@ -448,7 +446,6 @@ html:root[data-bs-theme='dark'] {
     box-shadow: inset 0 0 0 1px var(--accent-color);
   }
 
-  // Muted amber adds a small accent while keeping the tag surfaces charcoal.
   #panel-wrapper .post-tag {
     color: var(--trending-tag-color);
     background: #1b1b1b;
@@ -461,8 +458,7 @@ html:root[data-bs-theme='dark'] {
   #panel-wrapper .access section:has(.post-tag) .panel-heading { color: var(--trending-tag-color); }
 }
 
-// Chirpy's fixed date offsets collide with Vietnamese dates in a monospace font.
-// Keep the native archive markup; give each field its own responsive column.
+// Fixed date offsets can overlap with localized monospace dates.
 #archives {
   margin-top: 1.5rem;
 
@@ -506,7 +502,6 @@ html:root[data-bs-theme='dark'] #archives ul li:nth-child(odd) {
 }
 
 @media (min-width: 1200px) {
-  // The home page focuses on the latest write-up; the post keeps Chirpy's TOC panel.
   body:has(#post-list) #panel-wrapper > :not(.access) { display: none; }
   body:has(#post-list) #access-lastmod { display: none; }
 }
