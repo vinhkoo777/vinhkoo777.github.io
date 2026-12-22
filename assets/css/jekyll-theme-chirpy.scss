@@ -16,7 +16,6 @@
   .bundle
 {%- endif -%}
 ';
-@use 'threat-globe';
 
 :root,
 html:root[data-bs-theme='dark'] {
