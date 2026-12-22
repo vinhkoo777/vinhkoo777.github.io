@@ -12,17 +12,17 @@
   const rad = Math.PI / 180;
   const tau = 2 * Math.PI;
   const theme = getComputedStyle(panel);
-  const attack = theme.getPropertyValue('--trending-tag-color').trim() || '#c7a66b';
+  const routeColor = theme.getPropertyValue('--trending-tag-color').trim() || '#c7a66b';
+  const markerColor = theme.getPropertyValue('--trending-tag-hover-color').trim() || '#e5c58d';
   const defense = '#8dbaff';
   const hit = '#ff847b';
   const tilt = 16 * rad;
   const sinTilt = Math.sin(tilt);
   const cosTilt = Math.cos(tilt);
   let width, height, radius, markerScale, land;
-  const initialHeading = 81;
   const degreesPerSecond = 3.2;
   const routeSeconds = 6;
-  let heading = initialHeading;
+  let heading = 81;
   let time = 1.6;
   const routes = Array.from({ length: 5 }, () => ({ pair: [] }));
 
@@ -44,14 +44,24 @@
     [15, 108.4], [14, 108.6], [13, 108.7], [12, 108.5], [11, 107.5],
     [11, 106.5], [10, 106], [10, 105.3], [9, 105.2],
   ].map(([lat, lon]) => point(lat, lon));
-  const islands = [point(16.53, 111.6), point(9.8, 114.3)];
+  const islands = [
+    [16.53, 111.6], [16.85, 112.35], [15.9, 112.1],
+    [9.8, 114.3], [10.4, 114.85], [9.3, 113.65], [8.65, 114.1],
+  ].map(([lat, lon]) => point(lat, lon));
 
-  function drawVietnam(points, size) {
+  function drawVietnam(points, size, round = false) {
+    ctx.fillStyle = '#abc1e4';
     for (const p of points) {
       const { x, y, z } = project(p);
       if (z <= 0) continue;
       ctx.globalAlpha = Math.min(1, z * 6);
-      circle(x, y, size, '#abc1e4');
+      if (round) {
+        ctx.beginPath();
+        ctx.arc(x, y, size, 0, tau);
+        ctx.fill();
+      } else {
+        pixel(x, y, Math.round(size * 2));
+      }
     }
     ctx.globalAlpha = 1;
   }
@@ -89,32 +99,150 @@
     };
   }
 
-  function circle(x, y, r, fill, stroke, weight = 1) {
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, tau);
-    if (fill) {
-      ctx.fillStyle = fill;
-      ctx.fill();
+  function pixel(x, y, size = 1) {
+    ctx.fillRect(Math.round(x - size / 2), Math.round(y - size / 2), size, size);
+  }
+
+  function disc(r) {
+    const path = new Path2D();
+    for (let y = -r; y <= r; y++) {
+      const x = Math.round(Math.sqrt(r * r - y * y));
+      path.rect(-x, y, 2 * x + 1, 1);
     }
-    if (stroke) {
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = weight;
-      ctx.stroke();
+    return path;
+  }
+
+  let earthRim, ocean, nearOrbit, farOrbit;
+
+  const stars = [];
+  const sky = document.createElement('canvas');
+  const skyMargin = 24;
+  const moon = document.createElement('canvas');
+  const orbitTilt = -0.21;
+  const orbitSeconds = 105;
+  const eccentricity = 0.0549;
+  const axisRatio = Math.sqrt(1 - eccentricity ** 2);
+  let meanAnomaly = Math.PI;
+  let sunAngle = 2.84;
+  let moonAngle = Math.PI;
+  let moonRadius, orbitWidth, orbitHeight;
+  let paintedPhase;
+
+  function advanceMoon(elapsed) {
+    const step = elapsed * tau / orbitSeconds;
+    meanAnomaly = (meanAnomaly + step) % tau;
+    sunAngle = (sunAngle + step * 27.32 / 365.25) % tau;
+    // Solve Kepler's equation with Earth at the focus of the ellipse.
+    moonAngle = meanAnomaly;
+    for (let i = 0; i < 3; i++) {
+      moonAngle -= (moonAngle - eccentricity * Math.sin(moonAngle) - meanAnomaly)
+        / (1 - eccentricity * Math.cos(moonAngle));
     }
   }
 
-  const stars = [];
-  const moon = [
-    ' .:·.    ',
-    '   ·++·  ',
-    '    ·*+: ',
-    '     +*+·',
-    '     :**:',
-    '     +*+·',
-    '    ·*+: ',
-    '   ·++·  ',
-    ' .:·.    ',
-  ];
+  function makeMoon() {
+    const compact = width < radius * 5.2;
+    moonRadius = radius * (compact ? 0.19 : 0.26);
+    orbitWidth = Math.min(radius * 1.96, (width / 2 - moonRadius * 1.5) / (1 + eccentricity));
+    orbitHeight = radius * 0.36;
+
+    moonRadius = Math.round(moonRadius);
+    moon.width = moon.height = 2 * moonRadius + 1;
+    paintedPhase = undefined;
+  }
+
+  function paintMoon() {
+    // Refresh the ASCII shading in half-degree steps while the orbit stays smooth.
+    const phase = Math.round(meanAnomaly * 720 / tau);
+    if (phase === paintedPhase) return;
+    paintedPhase = phase;
+    const angle = phase * tau / 720;
+    const cosI = orbitHeight / (orbitWidth * axisRatio);
+    const sinI = Math.sqrt(1 - cosI ** 2);
+    const lightX = Math.cos(sunAngle);
+    const lightY = cosI * Math.sin(sunAngle);
+    const lightZ = sinI * Math.sin(sunAngle);
+    const size = moon.width;
+    const m = moon.getContext('2d');
+    m.clearRect(0, 0, size, size);
+    m.save();
+    const r = moonRadius;
+    m.translate(r, r);
+    m.fillStyle = '#526985';
+    m.fill(disc(r));
+    const surface = disc(r - 1);
+    m.fillStyle = '#101723';
+    m.fill(surface);
+    m.clip(surface);
+
+    // Synchronous rotation: one spin per orbit, at the mean angular speed.
+    const craters = [[0.54, 0.13, 0.17], [0.2, 0.67, 0.12], [0.68, -0.38, 0.08],
+      [-0.42, 0.12, 0.21], [-0.18, -0.51, 0.11]].flatMap(([x, y, size]) =>
+      [-1, 1].map(side => {
+        const z = side * Math.sqrt(1 - x*x - y*y);
+        const a = x * Math.cos(angle) - z * Math.sin(angle);
+        const b = x * Math.sin(angle) + z * Math.cos(angle);
+        return [a, b * cosI - y * sinI, b * sinI + y * cosI, size];
+      })
+    );
+    const step = r < 26 ? 2.6 : 3.4;
+    m.textAlign = 'center';
+    m.textBaseline = 'middle';
+    m.font = 'bold ' + step * 1.6 + 'px "JetBrains Mono", monospace';
+    for (let y = -r; y <= r; y += step) {
+      for (let x = -r; x <= r; x += step) {
+        const u = x / r, v = y / r;
+        const depth = Math.sqrt(1 - u * u - v * v);
+        if (!Number.isFinite(depth)) continue;
+        let shade = lightX * u + lightY * v + lightZ * depth;
+        for (const [cx, cy, cz, size] of craters) {
+          const d = (u - cx) ** 2 + (v - cy) ** 2 + (depth - cz) ** 2;
+          if (d < size ** 2) shade *= 0.38;
+          else if (d < (1.35 * size) ** 2) shade *= 1.25;
+        }
+        m.fillStyle = shade < -0.35 ? '#354967' : shade < 0 ? '#547096'
+          : shade < 0.25 ? '#89abd5' : shade < 0.55 ? '#bddaff' : '#f0f8ff';
+        m.fillText(shade < 0 ? '·' : shade < 0.25 ? '+' : shade < 0.55 ? '*' : '#', x, y);
+      }
+    }
+    m.restore();
+  }
+
+  function drawMoon(depth) {
+    paintMoon();
+    const x = orbitWidth * (Math.cos(moonAngle) - eccentricity);
+    const y = orbitHeight * depth;
+    const cos = Math.cos(orbitTilt), sin = Math.sin(orbitTilt);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(moon, Math.round(x * cos - y * sin) - moonRadius,
+      Math.round(x * sin + y * cos) - moonRadius);
+    ctx.restore();
+  }
+
+  // Cache the star field on a discrete grid. The two dust lanes share a dark gap.
+  function makeGalaxy(random) {
+    sky.width = width + 2 * skyMargin;
+    sky.height = height + 2 * skyMargin;
+    const g = sky.getContext('2d');
+    g.fillStyle = '#0c0e13';
+    g.fillRect(0, 0, sky.width, sky.height);
+    g.translate(skyMargin, skyMargin);
+    const dust = ['#263552', '#34456a', '#443e69', '#58698c', '#859eca'];
+    for (let x = -skyMargin; x < width + skyMargin; x += 3) {
+      const u = x / width;
+      const axis = height * (0.84 - 0.68 * u + 0.03 * Math.sin(u * 17));
+      for (let y = -skyMargin; y < height + skyMargin; y += 3) {
+        const v = (y - axis) / height + 0.025 * Math.sin(x / 29 + y / 16);
+        const lane = Math.exp(-65 * (Math.abs(v) - 0.09) ** 2);
+        if (random() > 0.013 + lane * 0.1425) continue;
+        const level = Math.floor(random() ** 3 * dust.length);
+        const size = level < 2 && random() < 0.4 ? 2 : 1;
+        g.fillStyle = dust[level];
+        g.fillRect(x, y, size, size);
+      }
+    }
+  }
 
   function makeSky() {
     let seed = 777;
@@ -123,91 +251,156 @@
       return seed / 4294967296;
     }
     stars.length = 0;
+    makeMoon();
+    earthRim = disc(Math.round(radius));
+    ocean = disc(Math.round(radius) - 1);
+    nearOrbit = makeOrbit(1, 3);
+    farOrbit = makeOrbit(-1, 5);
+    makeGalaxy(random);
     const gap = width < 580 ? 20 : 32;
     for (let i = 0; i < width * height / (gap * gap); i++) {
       const x = Math.round((random() - 0.5) * (width - 26));
       const y = Math.round((random() - 0.5) * (height - 26));
       if (Math.hypot(x, y) < radius + 14) continue;
-      if (x > width / 2 - 64 && y < 64 - height / 2) continue;
-      if (width > radius * 5.2 && Math.hypot(x + width * 0.34, y + height * 0.21) < 46) continue;
       if (stars.some(s => Math.hypot(x - s.x, y - s.y) < gap)) continue;
       const kind = random();
-      const glyph = kind < 0.78 ? '·' : kind < 0.93 ? '+' : '*';
-      stars.push({ x, y, glyph, phase: random() * tau });
+      const glyph = kind < 0.84 ? '·' : kind < 0.97 ? '+' : '*';
+      stars.push({ x, y, glyph, phase: random() * tau, gold: stars.length % 10 === 7 });
+    }
+    // Keep the brightest stars clear of the Moon's path.
+    const flares = [[-0.4, -0.27, 3], [0.39, 0.3, 1], [-0.33, 0.4, 5], [0.32, -0.41, 4]];
+    if (width > 860) flares.push([-0.23, -0.19, 0], [0.46, -0.09, 2]);
+    for (const [u, v, phase] of flares) {
+      const x = width * u, y = height * v;
+      const distance = Math.abs(y * Math.cos(orbitTilt) - x * Math.sin(orbitTilt));
+      if (distance < orbitHeight + moonRadius + 14) continue;
+      for (const star of stars) {
+        if (Math.hypot(x - star.x, y - star.y) < 24) star.glyph = '·';
+      }
+      stars.push({ x, y, phase, flare: true, gold: phase === 1 || phase === 3 });
+    }
+  }
+
+  function drawMeteors() {
+    const cycle = Math.floor(time / 8);
+    const age = time % 8 - 2;
+    if (age < 0 || age > 2.1) return;
+
+    const compact = width < 620;
+    const side = cycle % 2 ? -1 : 1;
+    const span = Math.min(width * 0.31, 310);
+    const slope = 0.35 + 0.09 * (cycle % 4);
+    const startY = -height * (compact ? 0.46 : 0.38 - 0.07 * (cycle % 3));
+    const count = !compact && cycle % 3 === 0 ? 2 : 1;
+    for (let i = 0; i < count; i++) {
+      const gold = cycle % 5 === 1 && i === 0;
+      const core = gold ? markerColor : '#c8e4ff';
+      const tail = gold ? routeColor : '#81adf0';
+      const t = (age - i * 0.36) / 1.65;
+      if (t <= 0 || t >= 1) continue;
+      const x = side * (width * 0.47 - span * t);
+      const y = startY + span * slope * t + i * 26;
+      const brightness = Math.sin(t * Math.PI) * (i ? 0.55 : 1);
+      const length = Math.round(span * (i ? 0.2 : 0.36));
+      for (let d = 1; d <= length; d++) {
+        const fraction = d / length;
+        if (fraction > 0.4 && d % 3 === 0) continue;
+        if (fraction > 0.7 && d % 4 !== 0) continue;
+        ctx.globalAlpha = brightness * (1 - fraction);
+        ctx.fillStyle = fraction < 0.2 ? core : tail;
+        pixel(x + side * d, y - d * slope);
+      }
+      ctx.globalAlpha = brightness;
+      ctx.fillStyle = gold ? '#ffedc9' : '#eef7ff';
+      pixel(x, y, i ? 2 : 3);
+      if (!i && brightness > 0.8) {
+        pixel(x, y - 2);
+        pixel(x, y + 2);
+        pixel(x - 2, y);
+        pixel(x + 2, y);
+      }
     }
   }
 
   function drawSky() {
-    ctx.clearRect(-width / 2, -height / 2, width, height);
     ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const drift = Math.sin(time * 0.095);
+    const dx = Math.round(drift * skyMargin * 0.8);
+    const dy = Math.round(-drift * 7 + 3 * Math.sin(time * 0.17));
+    ctx.drawImage(sky, dx - skyMargin - Math.floor(width / 2), dy - skyMargin - Math.floor(height / 2));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '12px "JetBrains Mono", monospace';
-    for (const { x, y, glyph, phase } of stars) {
-      ctx.fillStyle = glyph === '*' ? attack : '#a3b5ce';
-      ctx.globalAlpha = 0.46 + 0.19 * Math.sin(time * 0.95 + phase);
-      ctx.fillText(glyph, x, y);
+    for (const star of stars) {
+      const { glyph, phase, flare, gold } = star;
+      const x = star.x + (flare ? 7 : 11) * Math.sin(time * 0.18 + phase);
+      const y = star.y + 4 * Math.cos(time * 0.15 + phase);
+      const pulse = 0.5 + 0.5 * Math.sin(time * (0.8 + phase * 0.19) + phase);
+      if (!flare) {
+        ctx.fillStyle = gold ? routeColor : glyph === '*' ? '#dee9ff' : '#b4c9ec';
+        ctx.globalAlpha = 0.3 + 0.4 * pulse;
+        ctx.fillText(glyph, x, y);
+        continue;
+      }
+      const sparkle = pulse ** 5;
+      ctx.globalAlpha = 0.45 + pulse * 0.55;
+      ctx.fillStyle = gold ? routeColor : phase < 2 ? '#9ebcf3' : '#d3ebff';
+      const length = 3 + Math.round(sparkle * 5);
+      pixel(x, y, 3);
+      for (let i = 2; i <= length; i++) {
+        pixel(x, y - i);
+        pixel(x, y + i);
+        if (i < length) {
+          pixel(x - i, y);
+          pixel(x + i, y);
+        }
+      }
     }
-    if (width > radius * 5.2) {
-      ctx.globalAlpha = 0.85;
-      ctx.fillStyle = '#9cafca';
-      ctx.font = '10px "JetBrains Mono", monospace';
-      moon.forEach((row, i) => {
-        ctx.fillText(row, -width * 0.34, -height * 0.21 + (i - 4) * 6);
-      });
-    }
+    drawMeteors();
     ctx.restore();
   }
 
   function drawEarth() {
-    circle(0, 0, radius, '#10141a', '#637b9f', 0.9);
-    ctx.beginPath();
+    ctx.fillStyle = '#526985';
+    ctx.fill(earthRim);
+    ctx.fillStyle = '#10141a';
+    ctx.fill(ocean);
+    ctx.fillStyle = '#263040';
     for (const line of grid) {
-      let drawing = false;
       for (const p of line) {
         const { x, y, z } = project(p);
-        if (z > 0) {
-          if (drawing) ctx.lineTo(x, y);
-          else ctx.moveTo(x, y);
-        }
-        drawing = z > 0;
+        if (z > 0) pixel(x, y);
       }
     }
-    ctx.strokeStyle = '#a3bde425';
-    ctx.lineWidth = 0.65;
-    ctx.stroke();
 
-    const bands = [new Path2D(), new Path2D(), new Path2D()];
+    ctx.fillStyle = '#c0ddff';
     for (const p of land) {
       const { x, y, z } = project(p);
       if (z <= 0.025) continue;
-      const size = radius * (0.006 + 0.004 * z);
-      bands[z < 0.35 ? 0 : z < 0.72 ? 1 : 2].rect(x - size / 2, y - size / 2, size, size);
+      ctx.globalAlpha = 0.32 + 0.61 * z;
+      ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
     }
-    bands.forEach((band, i) => {
-      ctx.fillStyle = ['#576f90', '#8299b8', '#a0b4ce'][i];
-      ctx.fill(band);
-    });
+    ctx.globalAlpha = 1;
     drawVietnam(vietnam, Math.max(0.7, radius * 0.0065));
   }
 
-  function drawOrbit(front) {
-    ctx.save();
-    ctx.rotate(-0.21);
-    const wide = Math.min(radius * 1.96, width * 0.48);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, wide, radius * 0.36, 0, front ? 0 : Math.PI, front ? Math.PI : tau);
-    ctx.strokeStyle = front ? '#b9d7ff70' : '#b9d7ff47';
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
-    const angle = (time * 0.24 + 0.4) % tau;
-    if (front === (angle < Math.PI)) {
-      const x = wide * Math.cos(angle);
-      const y = radius * 0.36 * Math.sin(angle);
-      circle(x, y, 4, '#8fb9ff44', '#7b96c41c', 5);
-      circle(x, y, 1.9, '#e5f0ff');
+  function makeOrbit(side, spacing) {
+    const path = new Path2D();
+    const cos = Math.cos(orbitTilt), sin = Math.sin(orbitTilt);
+    for (let a = 0; a < Math.PI;) {
+      const x = orbitWidth * (Math.cos(a) - eccentricity);
+      const y = side * orbitHeight * Math.sin(a);
+      path.rect(Math.round(x * cos - y * sin), Math.round(x * sin + y * cos), 1, 1);
+      // Sample by arc length so the dots stay evenly spaced near both ends.
+      a += spacing / Math.hypot(orbitWidth * Math.sin(a), orbitHeight * Math.cos(a));
     }
-    ctx.restore();
+    return path;
+  }
+
+  function drawOrbit(front) {
+    ctx.fillStyle = front ? '#879fbd' : '#495b75';
+    ctx.fill(front ? nearOrbit : farOrbit);
   }
 
   function impactDots(target, blocked) {
@@ -248,17 +441,17 @@
       const strength = Math.min(1, (1 - age) / (0.55 - start * 0.6));
       ctx.globalAlpha = opacity * strength;
       const size = Math.max(1.25, radius * (0.006 + 0.004 * z) * 1.32);
-      ctx.fillRect(x - size / 2, y - size / 2, size, size);
+      pixel(x, y, Math.round(size));
     }
     if (age > 0.05 && age < 0.86) {
       const { x, y } = project(dots[0].p);
       const symbol = blocked ? '+' : '×';
       ctx.globalAlpha = opacity * Math.min(1, (age - 0.05) * 10, (0.86 - age) * 4);
-      ctx.font = '700 ' + (width < 580 ? 12 : 14) + 'px "JetBrains Mono", monospace';
+      ctx.font = '400 ' + (width < 580 ? 12 : 14) + 'px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = '#10141ad9';
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
       ctx.strokeText(symbol, x, y);
       ctx.fillText(symbol, x, y);
     }
@@ -273,13 +466,15 @@
     const arrival = primary ? 0.6 : 0.5;
     const impact = (progress - arrival) / (1 - arrival);
     ctx.save();
+    ctx.fillStyle = impact < 0 ? routeColor : (blocked ? '#728198' : hit);
+    ctx.globalAlpha *= (primary ? 1 : 0.85) * (impact < 0 ? 0.92 : 0.65 * (1 - impact));
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy + 2 * bend) + Math.hypot(dx, dy - 2 * bend)));
     ctx.beginPath();
-    ctx.moveTo(from.x, from.y);
-    ctx.quadraticCurveTo(from.x + dx / 2, from.y + dy / 2 - bend, to.x, to.y);
-    ctx.strokeStyle = impact < 0 ? attack : (blocked ? '#728198' : hit);
-    ctx.globalAlpha *= (primary ? 1 : 0.85) * (impact < 0 ? 0.88 : 0.65 * (1 - impact));
-    ctx.lineWidth = primary ? 1.1 : 0.85;
-    ctx.stroke();
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      ctx.rect(Math.round(from.x + dx * t), Math.round(from.y + dy * t - 2 * t * (1 - t) * bend), 1, 1);
+    }
+    ctx.fill();
     ctx.restore();
     if (impact >= 0) drawImpactDots(dots, blocked, impact);
 
@@ -291,7 +486,8 @@
     const y = from.y + dy * t - 2 * t * (1 - t) * bend;
     ctx.save();
     ctx.globalAlpha *= 1 - bounce ** 2;
-    circle(x, y, width < 580 ? 1.5 : 1.8, '#ffda91', '#080e1980', 0.6);
+    ctx.fillStyle = markerColor;
+    pixel(x, y, width < 580 ? 2 : 3);
     ctx.restore();
   }
 
@@ -356,12 +552,17 @@
     sinHeading = Math.sin(heading * rad);
     cosHeading = Math.cos(heading * rad);
     drawSky();
+    const depth = Math.sin(moonAngle);
+    // Keep the near arc behind the moon as it rounds either end of the ellipse.
+    const behindEarth = depth < 0 && Math.abs(orbitWidth * (Math.cos(moonAngle) - eccentricity)) < radius + 1.5 * moonRadius;
     drawOrbit(false);
+    if (behindEarth) drawMoon(depth);
     drawEarth();
     drawOrbit(true);
 
     drawRoutes();
-    drawVietnam(islands, Math.max(1.45, radius * 0.012));
+    drawVietnam(islands, Math.max(0.55, radius * 0.0045), true);
+    if (!behindEarth) drawMoon(depth);
   }
 
   function resize() {
@@ -373,7 +574,7 @@
     if (!width || !height) return;
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
-    ctx.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2);
+    ctx.setTransform(scale, 0, 0, scale, Math.floor(width / 2) * scale, Math.floor(height / 2) * scale);
     radius = Math.min(height * (width < 620 ? 0.36 : 0.425), width * 0.315);
     markerScale = Math.max(0.8, Math.min(1, radius / 130));
     makeSky();
@@ -392,6 +593,7 @@
     lastFrame = now;
     const elapsed = Math.min(delta, 100) / 1000;
     heading = (heading + elapsed * degreesPerSecond) % 360;
+    advanceMoon(elapsed);
     time += elapsed;
     draw();
   }
@@ -406,17 +608,6 @@
 
   function start(rows) {
     land = makeLand(rows);
-    const locate = panel.querySelector('.globe-locate');
-    locate.disabled = false;
-    locate.addEventListener('click', () => {
-      heading = initialHeading;
-      routes.forEach(route => {
-        route.pair = [];
-        route.cycle = undefined;
-      });
-      time = 1.6;
-      draw();
-    });
     resize();
     document.fonts.ready.then(draw);
     new ResizeObserver(resize).observe(canvas);
