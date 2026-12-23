@@ -51,13 +51,17 @@
 
   function drawVietnam(points, size, round = false) {
     ctx.fillStyle = '#abc1e4';
+    const transform = round && ctx.getTransform();
     for (const p of points) {
       const { x, y, z } = project(p);
       if (z <= 0) continue;
       ctx.globalAlpha = Math.min(1, z * 6);
       if (round) {
+        const { a: scale, e, f } = transform;
+        const cx = (Math.floor(x * scale + e) + 0.5 - e) / scale;
+        const cy = (Math.floor(y * scale + f) + 0.5 - f) / scale;
         ctx.beginPath();
-        ctx.arc(x, y, size, 0, tau);
+        ctx.arc(cx, cy, Math.max(size, 0.85 / scale), 0, tau);
         ctx.fill();
       } else {
         pixel(x, y, Math.round(size * 2));
@@ -458,6 +462,25 @@
     ctx.restore();
   }
 
+  function drawLaunchSparks(from, angle, t) {
+    const reach = markerScale * (1 - (1 - t) ** 2);
+    const opacity = ctx.globalAlpha * Math.sin(Math.PI * t);
+    ctx.save();
+    for (let i = 0; i < 6; i++) {
+      const direction = angle + (i - 2.5) * 0.65;
+      const distance = reach * (i % 2 ? 7 : 11);
+      const dx = Math.cos(direction) * distance;
+      const dy = Math.sin(direction) * distance;
+      ctx.globalAlpha = opacity;
+      ctx.fillStyle = i % 2 ? '#e87942' : '#ffa56b';
+      pixel(from.x + dx, from.y + dy + 3 * t * t, i % 2 || t > 0.7 ? 1 : 2);
+      ctx.globalAlpha = opacity * 0.65;
+      ctx.fillStyle = '#cb6039';
+      pixel(from.x + dx * 0.72, from.y + dy * 0.72 + 2 * t * t);
+    }
+    ctx.restore();
+  }
+
   function drawRoute(from, to, progress, blocked, primary, dots) {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
@@ -476,6 +499,10 @@
     }
     ctx.fill();
     ctx.restore();
+    const sparkProgress = progress * routeSeconds / 0.5;
+    if (sparkProgress < 1 && !motion.matches) {
+      drawLaunchSparks(from, Math.atan2(dy - 2 * bend, dx), sparkProgress);
+    }
     if (impact >= 0) drawImpactDots(dots, blocked, impact);
 
     const bounce = Math.max(0, impact / 0.34);
