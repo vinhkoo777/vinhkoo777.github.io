@@ -35,11 +35,17 @@ all_normal[i] %} {% endfor %} {% endif %}
   {% for post in posts %}
   {% assign card_image = post.preview_image | default: post.image %}
   {% assign lqip_attr = '' %}
-  <article class="card-wrapper card">
+  <article class="card-wrapper card{% if post.pin %} is-pinned{% endif %}">
     <a
       href="{{ post.url | relative_url }}"
       class="post-preview row g-0 flex-md-row-reverse{% if card_image %} has-preview-image{% endif %}"
     >
+      {% if post.pin %}
+        <span class="pin">
+          <i class="fas fa-thumbtack" aria-hidden="true"></i>
+          {{ site.data.locales[lang].post.pin_prompt | default: 'Pinned' }}
+        </span>
+      {% endif %}
       {% assign card_body_col = '12' %} {% if card_image %} {% assign src =
       card_image.path | default: card_image %} {% if post.media_subpath %} {%
       unless src contains '://' %} {% assign src = post.media_subpath | append:
@@ -80,13 +86,6 @@ all_normal[i] %} {% endfor %} {% endif %}
               </span>
               {% endif %}
             </div>
-
-            {% if post.pin %}
-            <div class="pin ms-1">
-              <i class="fas fa-thumbtack fa-fw"></i>
-              <span>{{ site.data.locales[lang].post.pin_prompt }}</span>
-            </div>
-            {% endif %}
           </div>
         </div>
       </div>

@@ -218,12 +218,38 @@ a, button, input { -webkit-tap-highlight-color: rgb(180 180 180 / 18%); }
     border-radius: 2px;
     transition: border-color 180ms ease, box-shadow 280ms ease, transform 300ms var(--ease-out);
   }
-  .card:hover, .card:has(> .post-preview:focus-visible) { border-color: var(--accent-color); }
   .card .card-body { padding: 1.25rem 1.5rem; }
   .card-title { font-size: 1.25rem; line-height: 1.4; letter-spacing: -0.035em; text-wrap: balance; }
   .card-text p { font-size: 0.88rem; text-wrap: pretty; }
   .post-meta { font-size: 0.72rem; line-height: 1.8; }
-  .pin { color: var(--trending-tag-color); }
+  .card.is-pinned {
+    border-color: #786342;
+    > .post-preview { overflow: visible; }
+    .pin {
+      position: absolute;
+      z-index: 1;
+      top: -1px;
+      left: 1rem;
+      transform: translateY(-50%);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      width: auto;
+      padding: 0 0.5rem;
+      background: var(--main-bg);
+      color: var(--trending-tag-color);
+      font-size: 0.7rem;
+      font-weight: 700;
+      line-height: 1.4;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      transition: color 180ms ease;
+
+      i { font-size: 0.65rem; transform: rotate(25deg); }
+    }
+    &:is(:hover, :focus-within) .pin { color: var(--trending-tag-hover-color); }
+  }
+  .card:hover, .card:has(> .post-preview:focus-visible) { border-color: var(--accent-color); }
   .post-preview {
     min-height: 0;
     overflow: hidden;
@@ -570,6 +596,7 @@ html:root[data-bs-theme='dark'] #archives ul li:nth-child(odd) {
   #sidebar #avatar { width: 96px; height: 96px; }
   #post-list .card {
     .card-body { padding: 1rem; }
+    .pin { left: 0.5rem; }
     .card-body .card-title { font-size: 1.125rem; -webkit-line-clamp: 3; }
     .card-body .card-text.content p { -webkit-line-clamp: 3; }
     .card-body .post-meta i:not(:first-child) { margin-left: 0.625rem; }
