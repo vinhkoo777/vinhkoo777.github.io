@@ -49,23 +49,14 @@
     [9.8, 114.3], [10.4, 114.85], [9.3, 113.65], [8.65, 114.1],
   ].map(([lat, lon]) => point(lat, lon));
 
-  function drawVietnam(points, size, round = false) {
+  function drawVietnam(points) {
+    const size = Math.max(1, Math.round(radius * 0.013));
     ctx.fillStyle = '#abc1e4';
-    const transform = round && ctx.getTransform();
     for (const p of points) {
       const { x, y, z } = project(p);
       if (z <= 0) continue;
       ctx.globalAlpha = Math.min(1, z * 6);
-      if (round) {
-        const { a: scale, e, f } = transform;
-        const cx = (Math.floor(x * scale + e) + 0.5 - e) / scale;
-        const cy = (Math.floor(y * scale + f) + 0.5 - f) / scale;
-        ctx.beginPath();
-        ctx.arc(cx, cy, Math.max(size, 0.85 / scale), 0, tau);
-        ctx.fill();
-      } else {
-        pixel(x, y, Math.round(size * 2));
-      }
+      pixel(x, y, size);
     }
     ctx.globalAlpha = 1;
   }
@@ -386,7 +377,7 @@
       ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
     }
     ctx.globalAlpha = 1;
-    drawVietnam(vietnam, Math.max(0.7, radius * 0.0065));
+    drawVietnam(vietnam);
   }
 
   function makeOrbit(side, spacing) {
@@ -588,7 +579,7 @@
     drawOrbit(true);
 
     drawRoutes();
-    drawVietnam(islands, Math.max(0.55, radius * 0.0045), true);
+    drawVietnam(islands);
     if (!behindEarth) drawMoon(depth);
   }
 
