@@ -49,13 +49,17 @@
     [9.8, 114.3], [10.4, 114.85], [9.3, 113.65], [8.65, 114.1],
   ].map(([lat, lon]) => point(lat, lon));
 
+  function landOpacity(depth) {
+    return 0.32 + 0.61 * depth;
+  }
+
   function drawVietnam(points) {
-    const size = Math.max(1, Math.round(radius * 0.013));
-    ctx.fillStyle = '#abc1e4';
+    const size = Math.max(1.15, radius * 0.009);
+    ctx.fillStyle = '#7395c6';
     for (const p of points) {
       const { x, y, z } = project(p);
-      if (z <= 0) continue;
-      ctx.globalAlpha = Math.min(1, z * 6);
+      if (z <= 0.025) continue;
+      ctx.globalAlpha = landOpacity(z);
       pixel(x, y, size);
     }
     ctx.globalAlpha = 1;
@@ -373,7 +377,7 @@
     for (const p of land) {
       const { x, y, z } = project(p);
       if (z <= 0.025) continue;
-      ctx.globalAlpha = 0.32 + 0.61 * z;
+      ctx.globalAlpha = landOpacity(z);
       ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
     }
     ctx.globalAlpha = 1;
