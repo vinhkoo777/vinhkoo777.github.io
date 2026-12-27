@@ -14,13 +14,7 @@ comments: false
 #   height: 630
 ---
 
-<!--
-Copy this file to _posts/YYYY-MM-DD-your-post-slug.md to publish a write-up.
-Replace the title, summary, tags, headings and body with your own content.
-You can write all of them in Vietnamese. The interface will stay in English.
-Use lang: en instead when the post itself is in English.
-This template is unpublished and excluded from the site output.
--->
+<!-- Copy to _posts/YYYY-MM-DD-your-post-slug.md. Use lang: en for English. -->
 
 ## Context and scope
 

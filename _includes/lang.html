@@ -1,7 +1,4 @@
-{% comment %}
-  Keep interface labels in the site language. A post's lang metadata describes
-  its content and is still used by the theme's HTML and SEO tags.
-{% endcomment %}
+{% comment %}Keep navigation in the site language for multilingual posts.{% endcomment %}
 {% if site.data.locales[site.lang] %}
   {% assign lang = site.lang %}
 {% else %}

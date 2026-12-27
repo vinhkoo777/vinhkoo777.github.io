@@ -1,14 +1,10 @@
-# Resource Hints
 resource_hints:
   - url: https://cdn.jsdelivr.net
     links:
       - rel: preconnect
       - rel: dns-prefetch
 
-# Web Fonts
 webfonts: /assets/css/fonts.css
-
-# Libraries
 
 bootstrap:
   css: https://cdn.jsdelivr.net/npm/bootstrap@5/dist/css/bootstrap.min.css

@@ -112,6 +112,7 @@
   const stars = [];
   const sky = document.createElement('canvas');
   const skyMargin = 24;
+  const pointer = { x: 0, y: 0, targetX: 0, targetY: 0 };
   const moon = document.createElement('canvas');
   const orbitTilt = -0.21;
   const orbitSeconds = 105;
@@ -215,7 +216,6 @@
     ctx.restore();
   }
 
-  // Cache the star field on a discrete grid. The two dust lanes share a dark gap.
   function makeGalaxy(random) {
     sky.width = width + 2 * skyMargin;
     sky.height = height + 2 * skyMargin;
@@ -262,7 +262,6 @@
       const glyph = kind < 0.84 ? '·' : kind < 0.97 ? '+' : '*';
       stars.push({ x, y, glyph, phase: random() * tau, gold: stars.length % 10 === 7 });
     }
-    // Keep the brightest stars clear of the Moon's path.
     const flares = [[-0.4, -0.27, 3], [0.39, 0.3, 1], [-0.33, 0.4, 5], [0.32, -0.41, 4]];
     if (width > 860) flares.push([-0.23, -0.19, 0], [0.46, -0.09, 2]);
     for (const [u, v, phase] of flares) {
@@ -321,16 +320,17 @@
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     const drift = Math.sin(time * 0.095);
-    const dx = Math.round(drift * skyMargin * 0.8);
-    const dy = Math.round(-drift * 7 + 3 * Math.sin(time * 0.17));
+    const dx = Math.round(drift * 17 + pointer.x * 6);
+    const dy = Math.round(-drift * 7 + 3 * Math.sin(time * 0.17) + pointer.y * 5);
     ctx.drawImage(sky, dx - skyMargin - Math.floor(width / 2), dy - skyMargin - Math.floor(height / 2));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '12px "JetBrains Mono", monospace';
     for (const star of stars) {
       const { glyph, phase, flare, gold } = star;
-      const x = star.x + (flare ? 7 : 11) * Math.sin(time * 0.18 + phase);
-      const y = star.y + 4 * Math.cos(time * 0.15 + phase);
+      const shift = flare ? 14 : 9;
+      const x = star.x + (flare ? 7 : 11) * Math.sin(time * 0.18 + phase) + pointer.x * shift;
+      const y = star.y + 4 * Math.cos(time * 0.15 + phase) + pointer.y * shift;
       const pulse = 0.5 + 0.5 * Math.sin(time * (0.8 + phase * 0.19) + phase);
       if (!flare) {
         ctx.fillStyle = gold ? routeColor : glyph === '*' ? '#dee9ff' : '#b4c9ec';
@@ -510,7 +510,6 @@
   }
 
   function choosePair(progress, primary, current) {
-    // Check visibility at both ends of the animation.
     const end = (heading + degreesPerSecond * routeSeconds * (1 - progress)) * rad;
     const sinEnd = Math.sin(end);
     const cosEnd = Math.cos(end);
@@ -571,7 +570,6 @@
     cosHeading = Math.cos(heading * rad);
     drawSky();
     const depth = Math.sin(moonAngle);
-    // Keep the near arc behind the moon as it rounds either end of the ellipse.
     const behindEarth = depth < 0 && Math.abs(orbitWidth * (Math.cos(moonAngle) - eccentricity)) < radius + 1.5 * moonRadius;
     drawOrbit(false);
     if (behindEarth) drawMoon(depth);
@@ -602,15 +600,26 @@
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let visible = false;
   let drag = null;
-  let request, lastFrame;
+  let spin = 0;
+  let request, lastFrame, nextFrame;
+  const frameInterval = 1000 / 60;
 
   function tick(now) {
+    if (drag) {
+      request = null;
+      draw();
+      return;
+    }
     request = requestAnimationFrame(tick);
-    const delta = now - lastFrame;
-    if (delta < 1000 / 30) return;
+    if (now < nextFrame - 1) return;
+    nextFrame = Math.max(nextFrame + frameInterval, now + frameInterval / 2);
+    const elapsed = Math.min(now - lastFrame, 100) / 1000;
     lastFrame = now;
-    const elapsed = Math.min(delta, 100) / 1000;
-    heading = (heading + elapsed * degreesPerSecond) % 360;
+    const follow = 1 - Math.exp(-elapsed * 7);
+    pointer.x += (pointer.targetX - pointer.x) * follow;
+    pointer.y += (pointer.targetY - pointer.y) * follow;
+    spin *= Math.exp(-elapsed * 5);
+    heading = (heading + elapsed * (degreesPerSecond + spin)) % 360;
     advanceMoon(elapsed);
     time += elapsed;
     draw();
@@ -618,8 +627,14 @@
 
   function updatePlayback() {
     cancelAnimationFrame(request);
-    if (!motion.matches && visible && !document.hidden && !drag) {
+    request = null;
+    if (!visible || document.hidden) return;
+    if (motion.matches) {
+      spin = pointer.x = pointer.y = pointer.targetX = pointer.targetY = 0;
+      draw();
+    } else if (!drag) {
       lastFrame = performance.now();
+      nextFrame = lastFrame + frameInterval;
       request = requestAnimationFrame(tick);
     }
   }
@@ -638,17 +653,46 @@
     canvas.addEventListener('pointerdown', event => {
       if (!event.isPrimary || event.button !== 0) return;
       canvas.setPointerCapture(event.pointerId);
-      drag = { x: event.clientX, heading };
+      drag = {
+        id: event.pointerId, x: event.clientX, y: event.clientY,
+        time: event.timeStamp, pending: event.pointerType === 'touch'
+      };
+      spin = 0;
       updatePlayback();
     });
     canvas.addEventListener('pointermove', event => {
-      if (!drag || !canvas.hasPointerCapture(event.pointerId)) return;
-      heading = drag.heading - (event.clientX - drag.x) * 65 / radius;
-      draw();
+      if (!drag) {
+        if (event.pointerType === 'mouse' && !motion.matches) {
+          pointer.targetX = 1 - 2 * event.offsetX / width;
+          pointer.targetY = 1 - 2 * event.offsetY / height;
+        }
+        return;
+      }
+      if (event.pointerId !== drag.id) return;
+      if (drag.pending) {
+        const dx = Math.abs(event.clientX - drag.x);
+        if (dx < 6 || dx <= Math.abs(event.clientY - drag.y)) return;
+        drag.pending = false;
+      }
+      const turn = (drag.x - event.clientX) * 65 / radius;
+      const dt = Math.max(1, event.timeStamp - drag.time);
+      const speed = Math.max(-140, Math.min(140, turn * 1000 / dt));
+      spin += (speed - spin) * (1 - Math.exp(-dt / 45));
+      heading += turn;
+      drag.x = event.clientX;
+      drag.time = event.timeStamp;
+      request ??= requestAnimationFrame(tick);
     });
-    canvas.addEventListener('lostpointercapture', () => {
+    canvas.addEventListener('pointerleave', () => {
+      pointer.targetX = pointer.targetY = 0;
+    });
+    canvas.addEventListener('pointercancel', event => {
+      if (drag?.id === event.pointerId) spin = 0;
+    });
+    canvas.addEventListener('lostpointercapture', event => {
+      if (drag?.id !== event.pointerId) return;
+      spin *= Math.exp(-Math.max(0, event.timeStamp - drag.time) / 60);
       drag = null;
-      draw();
       updatePlayback();
     });
   }

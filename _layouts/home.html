@@ -94,5 +94,6 @@ all_normal[i] %} {% endfor %} {% endif %}
   </article>
   {% endfor %}
 </div>
+<script defer src="{{ '/assets/js/post-cards.js' | relative_url }}"></script>
 
 {% if paginator.total_pages > 1 %} {% include post-paginator.html %} {% endif %}

@@ -10,5 +10,3 @@ platforms :windows, :jruby do
   gem "tzinfo", ">= 1", "< 3"
   gem "tzinfo-data"
 end
-
-# The optional Windows wdm watcher is omitted: polling needs no native toolchain.

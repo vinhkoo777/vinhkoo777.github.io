@@ -1,6 +1,13 @@
 <link rel="preload" href="{{ '/assets/fonts/JetBrainsMono-Regular.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{{ '/assets/fonts/JetBrainsMono-Bold.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin>
 <meta name="theme-color" content="#101010">
+<script>
+  window.addEventListener('pagereveal', (event) => {
+    const entry = window.navigation?.activation;
+    if (!event.viewTransition || !entry?.from) return;
+    document.documentElement.toggleAttribute('data-back', entry.from.index > entry.entry.index);
+  });
+</script>
 {% if page.layout == 'home' and paginator.page == 1 %}
   <style id="globe-layout">{{ "@use 'threat-globe';" | scssify }}</style>
 {% endif %}

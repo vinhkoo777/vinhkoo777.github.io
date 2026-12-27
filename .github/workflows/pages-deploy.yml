@@ -1,7 +1,5 @@
 name: "Build and Deploy"
 
-# Local preview is the default. Run Actions manually; deployment is opt-in.
-# TODO: Before deployment, select Settings > Pages > Source > GitHub Actions.
 on:
   workflow_dispatch:
     inputs:
@@ -14,7 +12,6 @@ on:
 permissions:
   contents: read
 
-# Allow one concurrent deployment
 concurrency:
   group: "pages"
   cancel-in-progress: true
@@ -32,7 +29,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      # A build-only run works before Pages or a production URL is configured.
       - name: Setup Pages
         if: ${{ inputs.deploy }}
         id: pages
