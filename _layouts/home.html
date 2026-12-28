@@ -40,12 +40,6 @@ all_normal[i] %} {% endfor %} {% endif %}
       href="{{ post.url | relative_url }}"
       class="post-preview row g-0 flex-md-row-reverse{% if card_image %} has-preview-image{% endif %}"
     >
-      {% if post.pin %}
-        <span class="pin">
-          <i class="fas fa-thumbtack" aria-hidden="true"></i>
-          {{ site.data.locales[lang].post.pin_prompt | default: 'Pinned' }}
-        </span>
-      {% endif %}
       {% assign card_body_col = '12' %} {% if card_image %} {% assign src =
       card_image.path | default: card_image %} {% if post.media_subpath %} {%
       unless src contains '://' %} {% assign src = post.media_subpath | append:
@@ -67,6 +61,14 @@ all_normal[i] %} {% endfor %} {% endif %}
 
       <div class="col-md-{{ card_body_col }}">
         <div class="card-body d-flex flex-column">
+          {% if post.pin %}
+            <span class="pin">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="M4 1h8v2h-1v4l2 2v1H9l-1 5-1-5H3V9l2-2V3H4z"/>
+              </svg>
+              {{ site.data.locales[lang].post.pin_prompt | default: 'Pinned' }}
+            </span>
+          {% endif %}
           <h1 class="card-title my-2 mt-md-0">{{ post.title }}</h1>
 
           <div class="card-text content mt-0 mb-3">

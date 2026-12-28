@@ -1,0 +1,22 @@
+{% assign updates = '' | split: '' %}
+{% for post in site.posts %}
+  {% assign timestamp = post.last_modified_at | default: post.date | date: '%Y%m%d%H%M%S' %}
+  {% assign entry = timestamp | append: '::' | append: forloop.index0 %}
+  {% assign updates = updates | push: entry %}
+{% endfor %}
+
+{% if updates.size > 0 %}
+  {% assign updates = updates | sort | reverse %}
+  <section id="access-lastmod">
+    <h2 class="panel-heading">{{ site.data.locales[include.lang].panel.lastmod }}</h2>
+    <ul class="content list-unstyled ps-0 pb-1 ms-1 mt-2">
+      {% for entry in updates limit: 2 %}
+        {% assign index = entry | split: '::' | last | plus: 0 %}
+        {% assign post = site.posts[index] %}
+        <li class="text-truncate lh-lg">
+          <a href="{{ post.url | relative_url }}">{{ post.title }}</a>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endif %}
