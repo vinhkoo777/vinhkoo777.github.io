@@ -10,4 +10,6 @@
 </script>
 {% if page.layout == 'home' and paginator.page == 1 %}
   <style id="globe-layout">{{ "@use 'threat-globe';" | scssify }}</style>
+{% elsif page.layout == 'post' %}
+  <script defer src="{{ '/assets/js/compact-toc.js' | relative_url }}"></script>
 {% endif %}
