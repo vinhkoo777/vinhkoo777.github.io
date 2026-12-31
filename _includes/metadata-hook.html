@@ -2,9 +2,27 @@
 <link rel="preload" href="{{ '/assets/fonts/JetBrainsMono-Bold.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin>
 <meta name="theme-color" content="#101010">
 <script>
+  function linkPostTitle(transition, url) {
+    if (!transition || !url || !matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
+    const path = new URL(url).pathname;
+    const card = Array.from(document.querySelectorAll('#post-list .post-preview'))
+      .find(link => link.pathname === path);
+    const home = document.querySelector('#avatar')?.pathname;
+    const isIndex = path === home || (home && /^page\d+\/?$/.test(path.slice(home.length)));
+    const title = isIndex ? document.querySelector('article[data-toc] > header > h1') : card?.querySelector('.card-title');
+    if (!title) return;
+    const rect = title.getBoundingClientRect();
+    if (rect.bottom <= 0 || rect.top >= innerHeight) return;
+    title.setAttribute('data-post-transition', '');
+    transition.finished.then(() => title.removeAttribute('data-post-transition'));
+  }
+  window.addEventListener('pageswap', event => {
+    linkPostTitle(event.viewTransition, event.activation?.entry?.url);
+  });
   window.addEventListener('pagereveal', (event) => {
     const entry = window.navigation?.activation;
     if (!event.viewTransition || !entry?.from) return;
+    linkPostTitle(event.viewTransition, entry.from.url);
     document.documentElement.toggleAttribute('data-back', entry.from.index > entry.entry.index);
   });
 </script>

@@ -19,7 +19,7 @@
   const tilt = 16 * rad;
   const sinTilt = Math.sin(tilt);
   const cosTilt = Math.cos(tilt);
-  let width, height, radius, markerScale, land;
+  let width, height, radius, markerScale, land, scale;
   const degreesPerSecond = 3.2;
   const routeSeconds = 6;
   let heading = 81;
@@ -111,7 +111,24 @@
     return path;
   }
 
-  let earthRim, ocean, nearOrbit, farOrbit;
+  let nearOrbit, farOrbit;
+  const earth = document.createElement('canvas');
+  const surface = earth.getContext('2d');
+  let sea, frame, lastHeading, earthRadius, dotSize;
+
+  function makeEarth() {
+    earthRadius = Math.round(radius * scale);
+    dotSize = Math.max(1, Math.round(scale));
+    earth.width = earth.height = earthRadius * 2 + 1;
+    surface.translate(earthRadius, earthRadius);
+    surface.fillStyle = '#526985';
+    surface.fill(disc(earthRadius));
+    surface.fillStyle = '#10141a';
+    surface.fill(disc(earthRadius - dotSize));
+    sea = surface.getImageData(0, 0, earth.width, earth.height);
+    frame = surface.createImageData(earth.width, earth.height);
+    lastHeading = undefined;
+  }
 
   const stars = [];
   const sky = document.createElement('canvas');
@@ -251,8 +268,7 @@
     }
     stars.length = 0;
     makeMoon();
-    earthRim = disc(Math.round(radius));
-    ocean = disc(Math.round(radius) - 1);
+    makeEarth();
     nearOrbit = makeOrbit(1, 3);
     farOrbit = makeOrbit(-1, 5);
     makeGalaxy(random);
@@ -360,27 +376,49 @@
     ctx.restore();
   }
 
-  function drawEarth() {
-    ctx.fillStyle = '#526985';
-    ctx.fill(earthRim);
-    ctx.fillStyle = '#10141a';
-    ctx.fill(ocean);
-    ctx.fillStyle = '#263040';
+  function paintEarth() {
+    if (lastHeading === heading) return;
+    lastHeading = heading;
+    const pixels = frame.data;
+    const r = earthRadius;
+    pixels.set(sea.data);
     for (const line of grid) {
       for (const p of line) {
         const { x, y, z } = project(p);
-        if (z > 0) pixel(x, y);
+        if (z <= 0) continue;
+        const i = ((r + Math.round(y * scale)) * earth.width + r + Math.round(x * scale)) * 4;
+        if (!pixels[i + 3]) continue;
+        pixels[i] = 38;
+        pixels[i + 1] = 48;
+        pixels[i + 2] = 64;
       }
     }
 
-    ctx.fillStyle = '#c0ddff';
     for (const p of land) {
       const { x, y, z } = project(p);
       if (z <= 0.025) continue;
-      ctx.globalAlpha = landOpacity(z);
-      ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+      const left = r + Math.round(x * scale - (dotSize - 1) / 2);
+      const top = r + Math.round(y * scale - (dotSize - 1) / 2);
+      const opacity = landOpacity(z);
+      for (let row = 0; row < dotSize; row++) {
+        let i = ((top + row) * earth.width + left) * 4;
+        for (let col = 0; col < dotSize; col++, i += 4) {
+          if (!pixels[i + 3]) continue;
+          pixels[i] += (192 - pixels[i]) * opacity;
+          pixels[i + 1] += (221 - pixels[i + 1]) * opacity;
+          pixels[i + 2] += (255 - pixels[i + 2]) * opacity;
+        }
+      }
     }
-    ctx.globalAlpha = 1;
+    surface.putImageData(frame, 0, 0);
+  }
+
+  function drawEarth() {
+    paintEarth();
+    ctx.save();
+    ctx.resetTransform();
+    ctx.drawImage(earth, Math.floor(canvas.width / 2) - earthRadius, Math.floor(canvas.height / 2) - earthRadius);
+    ctx.restore();
     drawVietnam(vietnam);
   }
 
@@ -507,7 +545,19 @@
     const x = from.x + dx * t;
     const y = from.y + dy * t - 2 * t * (1 - t) * bend;
     ctx.save();
-    ctx.globalAlpha *= 1 - bounce ** 2;
+    const opacity = ctx.globalAlpha * (1 - bounce ** 2);
+    if (impact < 0 && !motion.matches) {
+      const speed = Math.hypot(dx, dy - 2 * bend * (1 - 2 * t));
+      const step = Math.min(0.02, 1.5 / Math.max(1, speed));
+      ctx.fillStyle = '#fff0cb';
+      for (let i = 1; i <= 9; i++) {
+        const u = t - step * i;
+        if (u < 0) break;
+        ctx.globalAlpha = opacity * (1 - i / 10);
+        pixel(from.x + dx * u, from.y + dy * u - 2 * u * (1 - u) * bend, i < 3 ? 2 : 1);
+      }
+    }
+    ctx.globalAlpha = opacity;
     ctx.fillStyle = markerColor;
     pixel(x, y, width < 580 ? 2 : 3);
     ctx.restore();
@@ -551,7 +601,7 @@
       const progress = clock - cycle;
       const primary = index === 0;
       const blocked = (cycle + index) % 2 === 0;
-      if (!drag && (route.cycle !== cycle || route.pair.some(p => project(p).z < 0.28))) {
+      if (route.cycle !== cycle || (!drag && route.pair.some(p => project(p).z < 0.28))) {
         route.pair = choosePair(progress, primary, route);
         route.dots = route.pair.length ? impactDots(route.pair[1], blocked) : [];
         route.cycle = cycle;
@@ -586,15 +636,19 @@
   }
 
   function resize() {
-    const scale = Math.min(window.devicePixelRatio || 1, 2);
-    if (width === canvas.clientWidth && height === canvas.clientHeight &&
-        canvas.width === Math.round(width * scale)) return;
+    const density = Math.min(window.devicePixelRatio || 1, 3);
+    const bounds = canvas.getBoundingClientRect();
+    const pixelWidth = Math.round(bounds.width * density);
+    const pixelHeight = Math.round(bounds.height * density);
+    if (scale === density && canvas.width === pixelWidth && canvas.height === pixelHeight &&
+        width === canvas.clientWidth && height === canvas.clientHeight) return;
+    scale = density;
     width = canvas.clientWidth;
     height = canvas.clientHeight;
     if (!width || !height) return;
-    canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
-    ctx.setTransform(scale, 0, 0, scale, Math.floor(width / 2) * scale, Math.floor(height / 2) * scale);
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+    ctx.setTransform(scale, 0, 0, scale, Math.floor(pixelWidth / 2), Math.floor(pixelHeight / 2));
     radius = Math.min(height * (width < 620 ? 0.36 : 0.425), width * 0.315);
     markerScale = Math.max(0.8, Math.min(1, radius / 130));
     makeSky();
@@ -609,21 +663,25 @@
   const frameInterval = 1000 / 60;
 
   function tick(now) {
-    if (drag) {
+    if (scale !== Math.min(window.devicePixelRatio || 1, 3)) resize();
+    if (motion.matches) {
       request = null;
       draw();
       return;
     }
     request = requestAnimationFrame(tick);
-    if (now < nextFrame - 1) return;
-    nextFrame = Math.max(nextFrame + frameInterval, now + frameInterval / 2);
-    const elapsed = Math.min(now - lastFrame, 100) / 1000;
+    if (!drag && now < nextFrame - 1) return;
+    nextFrame = drag ? now : Math.max(nextFrame + frameInterval, now);
+    const elapsed = Math.max(0, Math.min(now - lastFrame, 100)) / 1000;
     lastFrame = now;
     const follow = 1 - Math.exp(-elapsed * 7);
     pointer.x += (pointer.targetX - pointer.x) * follow;
     pointer.y += (pointer.targetY - pointer.y) * follow;
-    spin *= Math.exp(-elapsed * 5);
-    heading = (heading + elapsed * (degreesPerSecond + spin)) % 360;
+    if (!drag) {
+      const decay = Math.exp(-elapsed * 4);
+      heading = (heading + elapsed * degreesPerSecond + spin * (1 - decay) / 4) % 360;
+      spin *= decay;
+    }
     advanceMoon(elapsed);
     time += elapsed;
     draw();
@@ -636,7 +694,7 @@
     if (motion.matches) {
       spin = pointer.x = pointer.y = pointer.targetX = pointer.targetY = 0;
       draw();
-    } else if (!drag) {
+    } else {
       lastFrame = performance.now();
       nextFrame = lastFrame + frameInterval;
       request = requestAnimationFrame(tick);
@@ -647,7 +705,13 @@
     land = makeLand(rows);
     resize();
     document.fonts.ready.then(draw);
-    new ResizeObserver(resize).observe(canvas);
+    const observer = new ResizeObserver(resize);
+    if ('devicePixelContentBoxSize' in ResizeObserverEntry.prototype) {
+      observer.observe(canvas, { box: 'device-pixel-content-box' });
+    } else {
+      observer.observe(canvas);
+    }
+    window.addEventListener('resize', resize);
     new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       updatePlayback();
